@@ -1,0 +1,10 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router';
+import { Toaster } from '@/components/ui/sonner';
+import { AppRoutes } from './app/router.tsx';
+import { LanguageProvider } from './i18n/language.tsx';
+import { DemoProvider } from './store/demo-store.tsx';
+import './index.css';
+createRoot(document.getElementById('root')).render(_jsx(StrictMode, { children: _jsx(LanguageProvider, { children: _jsx(DemoProvider, { children: _jsxs(BrowserRouter, { children: [_jsx(AppRoutes, {}), _jsx(Toaster, { position: "top-center" })] }) }) }) }));
