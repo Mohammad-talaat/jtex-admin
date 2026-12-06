@@ -11,6 +11,14 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
+.vercel
+
+# TypeScript emit sitting beside the source files
+src/**/*.js
+vite.config.js
 
 # Editor directories and files
 .vscode/*
