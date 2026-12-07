@@ -1,23 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
-import { toast } from 'sonner'
-import { ChevronRight } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { notify } from '../../lib/notify.tsx'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import type { LegacyColumnDef } from '@tanstack/react-table/legacy'
-import { DemoCallout, Field, FilterChips, LockedNote, PageHeader, ReasonDialog } from '../../components/blocks.tsx'
+import { FilterChips, LockedNote, PageHeader, ReasonDialog } from '../../components/blocks.tsx'
 import { DataTable } from '../../components/data-table.tsx'
 import { StatusBadge } from '../../components/status-badge.tsx'
-import { byId, pick } from '../../domain/derive.ts'
-import type { Localized, RequestRecord, RequestStatus } from '../../domain/types.ts'
+import { byId, DEMO_TODAY, guestSummary, pick } from '../../domain/derive.ts'
+import type { Quotation, RequestRecord, RequestStatus } from '../../domain/types.ts'
 import { formatDate } from '../../lib/format.ts'
 import { useI18n } from '../../i18n/language.tsx'
 import { useDemo } from '../../store/demo-store.tsx'
@@ -29,7 +20,7 @@ type RequestRow = {
   city: string
   start: string
   route: string
-  quotation: string
+  quotationId: string | null
 }
 
 export function RequestsPage() {
@@ -48,14 +39,16 @@ export function RequestsPage() {
         return {
           id: request.id,
           status: request.status,
-          guest: pick(locale, request.guestName),
+          guest: guestSummary(locale, request),
           city: city ? pick(locale, city.name) : '',
           start: formatDate(request.startDate, locale),
-          route: `${pick(locale, request.pickup)} → ${pick(locale, request.dropoff)}`,
-          quotation: request.quotationId ?? t('common.none'),
+          route: request.rides[0]
+            ? `${pick(locale, request.rides[0].from)} → ${pick(locale, request.rides[0].to)}`
+            : `${pick(locale, request.pickup)} → ${pick(locale, request.dropoff)}`,
+          quotationId: request.quotationId,
         }
       })
-  }, [locale, state.cities, state.requests, status, t])
+  }, [locale, state.cities, state.requests, status])
 
   const columns = useMemo<LegacyColumnDef<RequestRow>[]>(
     () => [
@@ -69,9 +62,27 @@ export function RequestsPage() {
       { accessorKey: 'city', header: t('common.city') },
       { accessorKey: 'start', header: t('common.startDate') },
       { accessorKey: 'route', header: t('common.route') },
-      { accessorKey: 'quotation', header: t('common.linkedQuotation') },
+      {
+        accessorKey: 'quotationId',
+        header: t('common.linkedQuotation'),
+        cell: ({ row }) => {
+          const id = row.original.quotationId
+          if (!id) return t('common.none')
+          const quotation = byId(state.quotations, id)
+          const filter = quotation ? quotationFilter(quotation) : 'all'
+          return (
+            <Link
+              to={filter === 'all' ? '/quotations' : `/quotations?status=${filter}`}
+              className="font-semibold text-brand underline decoration-brand/50 decoration-2 underline-offset-4 hover:decoration-brand"
+              onClick={(event) => event.stopPropagation()}
+            >
+              {id}
+            </Link>
+          )
+        },
+      },
     ],
-    [t],
+    [state.quotations, t],
   )
 
   function setStatus(next: string) {
@@ -102,17 +113,26 @@ export function RequestsPage() {
         value={status}
         onChange={setStatus}
         options={[
-          { value: 'all', label: t('common.all') },
-          { value: 'pending', label: t('status.pending') },
-          { value: 'change_requested', label: t('status.change_requested') },
-          { value: 'approved', label: t('status.approved') },
+          { value: 'all', label: `${t('common.all')} : ${state.requests.length}` },
+          {
+            value: 'pending',
+            label: `${t('status.pending')} : ${state.requests.filter((request) => request.status === 'pending').length}`,
+          },
+          {
+            value: 'change_requested',
+            label: `${t('status.change_requested')} : ${state.requests.filter((request) => request.status === 'change_requested').length}`,
+          },
+          {
+            value: 'approved',
+            label: `${t('status.approved')} : ${state.requests.filter((request) => request.status === 'approved').length}`,
+          },
         ]}
       />
       <DataTable data={rows} columns={columns} onRowClick={openRequest} empty={t('common.empty')} />
       <Sheet open={Boolean(request)} onOpenChange={(open) => !open && closeRequest()}>
         <SheetContent
           side={dir === 'rtl' ? 'left' : 'right'}
-          className="w-full overflow-y-auto p-6 data-[side=left]:sm:max-w-xl data-[side=right]:sm:max-w-xl"
+          className="w-full overflow-y-auto p-6 data-[side=left]:sm:max-w-4xl data-[side=right]:sm:max-w-4xl"
         >
           {request ? (
             <RequestEditor request={request} canUpdate={canUpdate} onClose={closeRequest} />
@@ -137,167 +157,61 @@ function RequestEditor({
   onClose: () => void
 }) {
   const { t, locale } = useI18n()
-  const { state, saveRequest, requestChanges, approveRequest, resubmitRequest } = useDemo()
-  const navigate = useNavigate()
-  const [draft, setDraft] = useState(request)
+  const { state, requestChanges, approveRequest, resubmitRequest } = useDemo()
   const [reasonOpen, setReasonOpen] = useState(false)
-  const editable = canUpdate && request.status === 'pending'
-
-  useEffect(() => {
-    setDraft(request)
-  }, [request])
-
   const city = byId(state.cities, request.cityId)
   const vehicleType = byId(state.vehicleTypes, request.vehicleTypeId)
-  const client = byId(state.clients, request.clientId)
-
-  function patchFromDraft() {
-    return {
-      vehicleTypeId: draft.vehicleTypeId,
-      cityId: draft.cityId,
-      startDate: draft.startDate,
-      pickup: draft.pickup,
-      dropoff: draft.dropoff,
-      guestName: draft.guestName,
-      guestPhone: draft.guestPhone,
-    }
-  }
-
-  function updateLocalized(
-    key: 'pickup' | 'dropoff' | 'guestName',
-    language: 'en' | 'ar',
-    value: string,
-  ) {
-    setDraft((current) => ({
-      ...current,
-      [key]: { ...current[key], [language]: value },
-    }))
-  }
+  const guest =
+    request.guests.map((item) => pick(locale, item.name)).filter(Boolean).join(', ') ||
+    pick(locale, request.guestName)
+  const details = [
+    { label: t('common.city'), value: city ? pick(locale, city.name) : t('common.none') },
+    { label: t('common.guest'), value: guest || t('common.none') },
+    { label: t('common.type'), value: vehicleType ? pick(locale, vehicleType.name) : t('common.none') },
+    { label: t('common.startDate'), value: formatDate(request.startDate, locale) },
+    { label: t('common.pickup'), value: pick(locale, request.pickup) },
+    { label: t('common.dropoff'), value: pick(locale, request.dropoff) },
+    { label: t('common.phone'), value: request.guestPhone || t('common.none'), ltr: true },
+  ]
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-6">
       <SheetHeader className="p-0 pe-10">
         <SheetTitle className="flex items-center gap-2">
           {request.id}
           <StatusBadge status={request.status} />
         </SheetTitle>
       </SheetHeader>
-      <p className="text-sm text-slate-600">
-        {client ? pick(locale, client.name) : ''}
-        {city ? ` · ${pick(locale, city.name)}` : ''}
-        {vehicleType ? ` · ${pick(locale, vehicleType.name)}` : ''}
-      </p>
       {request.status === 'approved' ? <LockedNote>{t('lock.requestApproved')}</LockedNote> : null}
       {request.status === 'change_requested' && request.changeReason ? (
-        <LockedNote>
-          {t('lock.changeRequested')} {pick(locale, request.changeReason)}
-        </LockedNote>
+        <LockedNote>{pick(locale, request.changeReason)}</LockedNote>
       ) : null}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t('common.type')}>
-          <Select
-            value={draft.vehicleTypeId}
-            disabled={!editable}
-            onValueChange={(vehicleTypeId) => setDraft((current) => ({ ...current, vehicleTypeId }))}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {state.vehicleTypes
-                .filter((item) => item.active || item.id === draft.vehicleTypeId)
-                .map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {pick(locale, item.name)}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field label={t('common.city')}>
-          <Select
-            value={draft.cityId}
-            disabled={!editable}
-            onValueChange={(cityId) => setDraft((current) => ({ ...current, cityId }))}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {state.cities
-                .filter((item) => item.active || item.id === draft.cityId)
-                .map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {pick(locale, item.name)}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field label={t('common.startDate')}>
-          <Input
-            type="date"
-            value={draft.startDate}
-            disabled={!editable}
-            onChange={(event) => setDraft((current) => ({ ...current, startDate: event.target.value }))}
-          />
-        </Field>
-        <Field label={t('common.phone')}>
-          <Input
-            value={draft.guestPhone}
-            disabled={!editable}
-            onChange={(event) => setDraft((current) => ({ ...current, guestPhone: event.target.value }))}
-          />
-        </Field>
-      </div>
-      <LocalizedFields
-        label={t('common.guest')}
-        value={draft.guestName}
-        disabled={!editable}
-        onChange={(language, value) => updateLocalized('guestName', language, value)}
-      />
-      <LocalizedFields
-        label={t('common.pickup')}
-        value={draft.pickup}
-        disabled={!editable}
-        onChange={(language, value) => updateLocalized('pickup', language, value)}
-      />
-      <LocalizedFields
-        label={t('common.dropoff')}
-        value={draft.dropoff}
-        disabled={!editable}
-        onChange={(language, value) => updateLocalized('dropoff', language, value)}
-      />
-      {request.quotationId ? (
-        <Button type="button" variant="outline" onClick={() => navigate(`/quotations/${request.quotationId}`)}>
-          {t('requests.openQuotation')}
-          <ChevronRight className="rtl:rotate-180" />
-        </Button>
-      ) : null}
-      {editable ? (
+      <dl className="divide-y overflow-hidden rounded-xl border">
+        {details.map((field) => (
+          <div key={field.label} className="grid gap-1 px-4 py-3">
+            <dt className="text-xs text-slate-500">{field.label}</dt>
+            <dd className="font-medium text-ink" dir={field.ltr ? 'ltr' : undefined}>
+              {field.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {canUpdate && request.status === 'pending' ? (
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              saveRequest(request.id, patchFromDraft())
-              toast.success(t('toast.saved'))
-            }}
-          >
-            {t('common.save')}
-          </Button>
           <Button type="button" variant="outline" onClick={() => setReasonOpen(true)}>
             {t('requests.requestChanges')}
           </Button>
           <Button
             type="button"
             onClick={() => {
-              saveRequest(request.id, patchFromDraft())
               const quotationId = approveRequest(request.id)
               if (!quotationId) return
-              toast.success(t('toast.approvedRequest', { id: quotationId }))
+              notify({
+                title: t('toast.approvedTitle'),
+                description: <ApprovedRequestToast id={quotationId} />,
+                duration: 8000,
+              })
               onClose()
-              navigate(`/quotations/${quotationId}`)
             }}
           >
             {t('requests.approve')}
@@ -305,58 +219,62 @@ function RequestEditor({
         </div>
       ) : null}
       {canUpdate && request.status === 'change_requested' ? (
-        <DemoCallout>
+        <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            variant="outline"
             onClick={() => {
               resubmitRequest(request.id)
-              toast.success(t('toast.resubmitted'))
+              notify({
+                title: t('toast.submittedTitle'),
+                description: t('toast.resubmitted'),
+              })
+              onClose()
             }}
           >
-            {t('requests.resubmit')}
+            {t('requests.submit')}
           </Button>
-        </DemoCallout>
+          <Button type="button" variant="outline" onClick={() => setReasonOpen(true)}>
+            {t('requests.revise')}
+          </Button>
+        </div>
       ) : null}
       <ReasonDialog
         open={reasonOpen}
-        title={t('requests.changeTitle')}
+        title={request.status === 'change_requested' ? t('requests.revise') : t('requests.changeTitle')}
         onOpenChange={setReasonOpen}
         onConfirm={(reason) => {
-          saveRequest(request.id, patchFromDraft())
           requestChanges(request.id, reason)
-          toast.success(t('toast.changesRequested'))
+          notify({
+            title:
+              request.status === 'change_requested' ? t('toast.revisedTitle') : t('toast.changesTitle'),
+            description:
+              request.status === 'change_requested' ? t('toast.revised') : t('toast.changesRequested'),
+          })
         }}
       />
     </div>
   )
 }
 
-function LocalizedFields({
-  label,
-  value,
-  disabled,
-  onChange,
-}: {
-  label: string
-  value: Localized
-  disabled: boolean
-  onChange: (language: 'en' | 'ar', value: string) => void
-}) {
+function quotationFilter(quotation: Quotation) {
+  if (quotation.status !== 'approved' && quotation.validUntil && quotation.validUntil < DEMO_TODAY) {
+    return 'expired'
+  }
+  return quotation.status
+}
+
+function ApprovedRequestToast({ id }: { id: string }) {
   const { t } = useI18n()
+  const message = t('toast.approvedRequest', { id })
+  const [before, after] = message.split(id)
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <Field label={`${label} · ${t('common.en')}`}>
-        <Input value={value.en} disabled={disabled} onChange={(event) => onChange('en', event.target.value)} />
-      </Field>
-      <Field label={`${label} · ${t('common.ar')}`}>
-        <Input
-          value={value.ar}
-          disabled={disabled}
-          dir="rtl"
-          onChange={(event) => onChange('ar', event.target.value)}
-        />
-      </Field>
-    </div>
+    <span>
+      {before}
+      <Link to="/quotations?status=draft" className="font-semibold underline underline-offset-2">
+        {id}
+      </Link>
+      {after}
+    </span>
   )
 }
+

@@ -15,7 +15,7 @@ export const SCREENS: ScreenId[] = [
   'roles',
 ]
 
-export const CONFIG_SCREENS: ScreenId[] = ['cities', 'vehicleTypes', 'vehicles', 'drivers']
+export const CONFIG_SCREENS: ScreenId[] = ['cities', 'vehicles', 'drivers']
 
 export const VIEW_ONLY_SCREENS = new Set<ScreenId>(['overview', 'bookings', 'trips'])
 

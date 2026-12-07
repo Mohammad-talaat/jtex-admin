@@ -5,7 +5,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { pick, snapshotTrip } from '../domain/derive.ts'
-import type { RequestRecord, Trip } from '../domain/types.ts'
+import type { RequestRecord, Trip, TripEvent } from '../domain/types.ts'
 import { formatDateTime } from '../lib/format.ts'
 import { useI18n } from '../i18n/language.tsx'
 import { StatusBadge } from './status-badge.tsx'
@@ -13,16 +13,18 @@ import { StatusBadge } from './status-badge.tsx'
 export function TripHistoryDialog({
   trip,
   request,
+  events: eventsProp,
   open,
   onOpenChange,
 }: {
   trip: Trip | null
   request: RequestRecord | null
+  events?: TripEvent[]
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
   const { t, locale } = useI18n()
-  const events = trip && request ? snapshotTrip(trip, request).events : []
+  const events = eventsProp ?? (trip && request ? snapshotTrip(trip, request).events : [])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

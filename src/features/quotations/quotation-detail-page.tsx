@@ -1,21 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { toast } from 'sonner'
-import { ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { notify } from '../../lib/notify.tsx'
+import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { DemoCallout, Field, LockedNote, PageHeader, ReasonDialog } from '../../components/blocks.tsx'
+import { RidesTable } from '../../components/rides-table.tsx'
 import { StatusBadge } from '../../components/status-badge.tsx'
 import { byId, pick, quotationReady } from '../../domain/derive.ts'
-import type { Assignment, Localized, Quotation } from '../../domain/types.ts'
+import type { Localized, Quotation } from '../../domain/types.ts'
 import { formatDate } from '../../lib/format.ts'
 import { useI18n } from '../../i18n/language.tsx'
 import { useDemo } from '../../store/demo-store.tsx'
@@ -48,30 +42,16 @@ export function QuotationDetailPage() {
   const vehicleType = byId(state.vehicleTypes, request.vehicleTypeId)
   const project = state.projects.find((item) => item.quotationId === quotation.id)
   const editable = can('quotations', 'update') && (quotation.status === 'draft' || quotation.status === 'rejected')
-  const ready = quotationReady(
-    { ...draft, status: quotation.status },
-    request,
-    state.vehicles,
-  )
+  const ready = quotationReady({ ...draft, status: quotation.status }, request)
 
   function patch() {
     return {
       price: draft?.price ?? null,
       validUntil: draft?.validUntil ?? null,
+      currency: draft?.currency || 'SAR',
       notes: draft?.notes ?? { en: '', ar: '' },
       assignments: (draft?.assignments ?? []).filter((row) => row.vehicleId && row.driverId),
     }
-  }
-
-  function updateRow(rowId: string, next: Partial<Assignment>) {
-    setDraft((current) =>
-      current
-        ? {
-            ...current,
-            assignments: current.assignments.map((row) => (row.id === rowId ? { ...row, ...next } : row)),
-          }
-        : current,
-    )
   }
 
   return (
@@ -92,14 +72,15 @@ export function QuotationDetailPage() {
         <h2 className="mb-3 text-sm font-semibold text-ink">{t('quotations.requestDetails')}</h2>
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
           <Info label={t('common.request')} value={request.id} />
-          <Info label={t('common.guest')} value={pick(locale, request.guestName)} />
+          <Info label={t('common.guests')} value={request.guests.map((guest) => pick(locale, guest.name)).join(', ')} />
           <Info label={t('common.city')} value={city ? pick(locale, city.name) : ''} />
           <Info label={t('common.type')} value={vehicleType ? pick(locale, vehicleType.name) : ''} />
           <Info label={t('common.startDate')} value={formatDate(request.startDate, locale)} />
-          <Info label={t('common.phone')} value={request.guestPhone} />
-          <Info label={t('common.pickup')} value={pick(locale, request.pickup)} />
-          <Info label={t('common.dropoff')} value={pick(locale, request.dropoff)} />
         </dl>
+        <p className="mt-4 text-sm text-slate-600">{t('quotations.ridesNote')}</p>
+        <div className="mt-3">
+          <RidesTable request={request} />
+        </div>
       </section>
       <section className="grid gap-4 rounded-xl border bg-white p-4">
         <div className="grid gap-3 sm:grid-cols-3">
@@ -139,96 +120,7 @@ export function QuotationDetailPage() {
           disabled={!editable}
           onChange={(notes) => setDraft((current) => (current ? { ...current, notes } : current))}
         />
-        <div className="grid gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-ink">{t('common.assignments')}</h2>
-            {editable ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setDraft((current) =>
-                    current
-                      ? {
-                          ...current,
-                          assignments: [
-                            ...current.assignments,
-                            { id: `new-${crypto.randomUUID()}`, vehicleId: '', driverId: '' },
-                          ],
-                        }
-                      : current,
-                  )
-                }
-              >
-                <Plus />
-                {t('quotations.addAssignment')}
-              </Button>
-            ) : null}
-          </div>
-          {draft.assignments.map((row) => (
-            <div key={row.id} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-              <Select
-                value={row.vehicleId}
-                disabled={!editable}
-                onValueChange={(vehicleId) => updateRow(row.id, { vehicleId })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={t('common.vehicle')} />
-                </SelectTrigger>
-                <SelectContent>
-                  {state.vehicles
-                    .filter(
-                      (vehicle) =>
-                        vehicle.vehicleTypeId === request.vehicleTypeId &&
-                        (vehicle.active || vehicle.id === row.vehicleId),
-                    )
-                    .map((vehicle) => (
-                      <SelectItem key={vehicle.id} value={vehicle.id}>
-                        {vehicle.code}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-              <Select
-                value={row.driverId}
-                disabled={!editable}
-                onValueChange={(driverId) => updateRow(row.id, { driverId })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={t('common.driver')} />
-                </SelectTrigger>
-                <SelectContent>
-                  {state.drivers
-                    .filter((driver) => driver.active || driver.id === row.driverId)
-                    .map((driver) => (
-                      <SelectItem key={driver.id} value={driver.id}>
-                        {pick(locale, driver.name)}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-              {editable ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('common.remove')}
-                  onClick={() =>
-                    setDraft((current) =>
-                      current
-                        ? { ...current, assignments: current.assignments.filter((item) => item.id !== row.id) }
-                        : current,
-                    )
-                  }
-                >
-                  <Trash2 />
-                </Button>
-              ) : null}
-            </div>
-          ))}
-          {editable && !ready ? <p className="text-sm text-slate-500">{t('quotations.sendBlocked')}</p> : null}
-        </div>
+        {editable && !ready ? <p className="text-sm text-slate-500">{t('quotations.sendBlocked')}</p> : null}
         {editable ? (
           <div className="flex flex-wrap gap-2">
             <Button
@@ -236,7 +128,7 @@ export function QuotationDetailPage() {
               variant="outline"
               onClick={() => {
                 saveQuotation(quotation.id, patch(), false)
-                toast.success(t('quotations.saved'))
+                notify({ title: t('toast.savedTitle'), description: t('quotations.saved') })
               }}
             >
               {t('common.save')}
@@ -247,10 +139,10 @@ export function QuotationDetailPage() {
               onClick={() => {
                 const ok = saveQuotation(quotation.id, patch(), true)
                 if (!ok) {
-                  toast.error(t('toast.invalidSend'))
+                  notify({ title: t('toast.blockedTitle'), description: t('toast.invalidSend'), tone: 'error' })
                   return
                 }
-                toast.success(t('toast.sent'))
+                notify({ title: t('toast.sentTitle'), description: t('toast.sent') })
               }}
             >
               {t('quotations.send')}
@@ -269,7 +161,10 @@ export function QuotationDetailPage() {
               onClick={() => {
                 const projectId = approveQuotation(quotation.id)
                 if (!projectId) return
-                toast.success(t('toast.approvedQuotation', { id: projectId }))
+                notify({
+                  title: t('toast.approvedTitle'),
+                  description: t('toast.approvedQuotation', { id: projectId }),
+                })
                 navigate(`/bookings/${projectId}`)
               }}
             >
@@ -292,7 +187,7 @@ export function QuotationDetailPage() {
         onOpenChange={setReasonOpen}
         onConfirm={(reason) => {
           rejectQuotation(quotation.id, reason)
-          toast.success(t('toast.rejected'))
+          notify({ title: t('toast.rejectedTitle'), description: t('toast.rejected') })
         }}
       />
     </div>

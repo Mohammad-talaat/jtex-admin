@@ -16,8 +16,10 @@ import type {
   Driver,
   Localized,
   PermissionAction,
+  Quotation,
   QuotationPatch,
   RequestPatch,
+  RideAssignment,
   RoleId,
   ScreenId,
   Vehicle,
@@ -32,8 +34,10 @@ type DemoAction =
   | { type: 'approveRequest'; id: string }
   | { type: 'resubmitRequest'; id: string }
   | { type: 'saveQuotation'; id: string; patch: QuotationPatch; send: boolean }
+  | { type: 'createQuotation'; requestId: string; patch: QuotationPatch; send: boolean }
   | { type: 'rejectQuotation'; id: string; reason: Localized }
   | { type: 'approveQuotation'; id: string }
+  | { type: 'saveAssignments'; projectId: string; assignments: RideAssignment[] }
   | { type: 'saveCity'; city: City }
   | { type: 'deleteCity'; id: string }
   | { type: 'saveVehicleType'; vehicleType: VehicleType }
@@ -61,8 +65,10 @@ type DemoContextValue = {
   approveRequest: (id: string) => string | null
   resubmitRequest: (id: string) => void
   saveQuotation: (id: string, patch: QuotationPatch, send?: boolean) => boolean
+  createQuotation: (requestId: string, patch: QuotationPatch, send?: boolean) => string | null
   rejectQuotation: (id: string, reason: Localized) => void
   approveQuotation: (id: string) => string | null
+  saveAssignments: (projectId: string, assignments: RideAssignment[]) => void
   saveCity: (city: City) => void
   deleteCity: (id: string) => DeleteResult
   saveVehicleType: (vehicleType: VehicleType) => void
@@ -100,7 +106,8 @@ function reducer(state: DemoState, action: DemoAction): DemoState {
       return {
         ...state,
         requests: state.requests.map((request) =>
-          request.id === action.id && request.status === 'pending'
+          request.id === action.id &&
+          (request.status === 'pending' || request.status === 'change_requested')
             ? { ...request, status: 'change_requested', changeReason: action.reason }
             : request,
         ),
@@ -143,14 +150,39 @@ function reducer(state: DemoState, action: DemoAction): DemoState {
       if (!current || (current.status !== 'draft' && current.status !== 'rejected')) return state
       const next = { ...current, ...action.patch }
       const request = byId(state.requests, current.requestId)
-      if (action.send) {
-        if (!quotationReady(next, request, state.vehicles)) return state
+        if (action.send) {
+        if (!quotationReady(next, request)) return state
         next.status = 'sent'
         next.rejectionReason = null
       }
       return {
         ...state,
         quotations: state.quotations.map((quotation) => (quotation.id === action.id ? next : quotation)),
+      }
+    }
+    case 'createQuotation': {
+      const request = byId(state.requests, action.requestId)
+      if (!request || request.status !== 'approved' || request.quotationId) return state
+      const id = nextCode(
+        state.quotations.map((quotation) => quotation.id),
+        'QTN-',
+      )
+      const quotation: Quotation = {
+        id,
+        number: id,
+        requestId: request.id,
+        price: action.patch.price,
+        currency: action.patch.currency || 'SAR',
+        validUntil: action.patch.validUntil,
+        notes: action.patch.notes,
+        assignments: action.patch.assignments,
+        status: action.send ? 'sent' : 'draft',
+        rejectionReason: null,
+      }
+      if (action.send && !quotationReady(quotation, request)) return state
+      return {
+        ...withRequestQuotation(state, request.id, id),
+        quotations: [...state.quotations, quotation],
       }
     }
     case 'rejectQuotation':
@@ -170,12 +202,33 @@ function reducer(state: DemoState, action: DemoAction): DemoState {
         state.projects.map((project) => project.id),
         'BKG-',
       )
-      const tripIds = quotation.assignments.map((_, index) => `${projectId}-${index + 1}`)
-      const newTrips = quotation.assignments.map((assignment, index) => ({
-        id: tripIds[index] ?? `${projectId}-${index + 1}`,
+      const cars = quotation.assignments.filter((item) => item.vehicleId && item.driverId)
+      let tripCount = 0
+      const assignments = request.rides.flatMap((ride) => {
+        const needed = Math.min(Math.max(ride.vehiclesNeeded, 1), cars.length)
+        return cars.slice(0, needed).map((assignment) => {
+          tripCount += 1
+          return {
+            id: `${projectId}-${tripCount}`,
+            rideId: ride.id,
+            vehicleId: assignment.vehicleId,
+            driverId: assignment.driverId,
+            escortId: assignment.escortId,
+            guestIds: ride.guestIds,
+            bags: false,
+          }
+        })
+      })
+      const tripIds = assignments.map((assignment) => assignment.id)
+      const newTrips = assignments.map((assignment) => ({
+        id: assignment.id,
         projectId,
+        rideId: assignment.rideId,
         vehicleId: assignment.vehicleId,
         driverId: assignment.driverId,
+        escortId: assignment.escortId,
+        guestIds: assignment.guestIds,
+        bags: assignment.bags,
         events: [],
       }))
       return {
@@ -185,9 +238,40 @@ function reducer(state: DemoState, action: DemoAction): DemoState {
         ),
         projects: [
           ...state.projects,
-          { id: projectId, requestId: request.id, quotationId: quotation.id, tripIds },
+          { id: projectId, requestId: request.id, quotationId: quotation.id, tripIds, assignments },
         ],
         trips: [...state.trips, ...newTrips],
+      }
+    }
+    case 'saveAssignments': {
+      const project = byId(state.projects, action.projectId)
+      if (!project) return state
+      const previous = new Map(
+        state.trips.filter((trip) => trip.projectId === project.id).map((trip) => [trip.id, trip]),
+      )
+      const ready = action.assignments.filter((row) => row.vehicleId && row.driverId)
+      const nextTrips = ready.map((row) => {
+        const existing = previous.get(row.id)
+        return {
+          id: row.id,
+          projectId: project.id,
+          rideId: row.rideId,
+          vehicleId: row.vehicleId,
+          driverId: row.driverId,
+          escortId: row.escortId,
+          guestIds: row.guestIds,
+          bags: row.bags,
+          events: existing && existing.vehicleId === row.vehicleId ? existing.events : [],
+        }
+      })
+      return {
+        ...state,
+        projects: state.projects.map((item) =>
+          item.id === project.id
+            ? { ...item, assignments: action.assignments, tripIds: nextTrips.map((trip) => trip.id) }
+            : item,
+        ),
+        trips: [...state.trips.filter((trip) => trip.projectId !== project.id), ...nextTrips],
       }
     }
     case 'saveCity':
@@ -283,9 +367,28 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         const current = byId(state.quotations, id)
         const request = current ? byId(state.requests, current.requestId) : undefined
         const next = current ? { ...current, ...patch } : undefined
-        if (send && (!next || !quotationReady(next, request, state.vehicles))) return false
+        if (send && (!next || !quotationReady(next, request))) return false
         dispatch({ type: 'saveQuotation', id, patch, send })
         return true
+      },
+      createQuotation: (requestId, patch, send = false) => {
+        const request = byId(state.requests, requestId)
+        if (!request || request.status !== 'approved' || request.quotationId) return null
+        const next = {
+          id: 'new',
+          number: 'new',
+          requestId,
+          status: 'draft' as const,
+          rejectionReason: null,
+          ...patch,
+        }
+        if (send && !quotationReady(next, request)) return null
+        const id = nextCode(
+          state.quotations.map((quotation) => quotation.id),
+          'QTN-',
+        )
+        dispatch({ type: 'createQuotation', requestId, patch, send })
+        return id
       },
       rejectQuotation: (id, reason) => dispatch({ type: 'rejectQuotation', id, reason }),
       approveQuotation: (id) => {
@@ -298,6 +401,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'approveQuotation', id })
         return projectId
       },
+      saveAssignments: (projectId, assignments) =>
+        dispatch({ type: 'saveAssignments', projectId, assignments }),
       saveCity: (city) =>
         dispatch({
           type: 'saveCity',

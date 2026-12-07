@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import {
+  Bell,
   Briefcase,
   FileText,
   Inbox,
@@ -9,18 +10,12 @@ import {
   Route,
   Settings2,
   Shield,
+  User,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
-import { CONFIG_SCREENS, ROLES, SCREEN_PATH } from '../../domain/permissions.ts'
-import type { RoleId, ScreenId } from '../../domain/types.ts'
+import { CONFIG_SCREENS, SCREEN_PATH } from '../../domain/permissions.ts'
+import type { ScreenId } from '../../domain/types.ts'
 import type { MessageKey } from '../../i18n/catalog.ts'
 import { useI18n } from '../../i18n/language.tsx'
 import { useDemo } from '../../store/demo-store.tsx'
@@ -36,7 +31,6 @@ const mainItems: Array<{ screen: ScreenId; icon: typeof Inbox }> = [
 
 const configIcons: Partial<Record<ScreenId, typeof Settings2>> = {
   cities: Settings2,
-  vehicleTypes: Settings2,
   vehicles: Settings2,
   drivers: Settings2,
 }
@@ -64,7 +58,7 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
     requests: pending,
     quotations: sent,
   }
-  const configItems = CONFIG_SCREENS.filter((screen) => can(screen, 'view'))
+  const configItems = CONFIG_SCREENS.filter((screen) => screen !== 'vehicleTypes' && can(screen, 'view'))
 
   return (
     <div className="flex h-full flex-col">
@@ -154,7 +148,6 @@ function NavItem({
 
 export function AppShell() {
   const { t, locale, setLocale, dir } = useI18n()
-  const { role, setRole } = useDemo()
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
@@ -170,19 +163,19 @@ export function AppShell() {
           <SideNav onNavigate={() => setMenuOpen(false)} />
         </SheetContent>
       </Sheet>
-      <div className="xl:ps-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-white px-4 sm:px-6">
+      <div className="relative w-full min-w-0 xl:ps-64">
+        <header className="fixed inset-s-0 end-0 top-0 z-20 flex h-16 w-auto items-center justify-end gap-3 border-b bg-white px-4 sm:px-6 xl:inset-s-64">
           <Button
             type="button"
             variant="outline"
             size="icon"
-            className="xl:hidden"
+            className="me-auto xl:hidden"
             aria-label={t('shell.menu')}
             onClick={() => setMenuOpen(true)}
           >
             <Menu />
           </Button>
-          <div className="ms-auto flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <div className="flex rounded-lg border bg-slate-50 p-0.5" aria-label={t('language.label')}>
               {(['en', 'ar'] as const).map((item) => (
                 <button
@@ -198,21 +191,20 @@ export function AppShell() {
                 </button>
               ))}
             </div>
-            <Select value={role} onValueChange={(value) => setRole(value as RoleId)}>
-              <SelectTrigger className="w-40" aria-label={t('shell.role')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ROLES.map((item) => (
-                  <SelectItem key={item} value={item}>
-                    {t(`role.${item}` as MessageKey)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-3">
+              <Button type="button" variant="outline" size="icon" aria-label={t('shell.notifications')}>
+                <Bell />
+              </Button>
+              <div className="flex items-center gap-2">
+                <span className="flex size-8 items-center justify-center rounded-full bg-brand text-sm font-medium text-white">
+                  <User className="size-4" />
+                </span>
+                <span className="text-sm font-medium text-ink">{t('shell.superAdmin')}</span>
+              </div>
+            </div>
           </div>
         </header>
-        <main className="px-4 py-6 sm:px-6">
+        <main className="w-full min-w-0 overflow-x-auto px-4 pt-22 pb-6 sm:px-6">
           <Outlet />
         </main>
       </div>

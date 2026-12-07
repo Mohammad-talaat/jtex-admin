@@ -7,7 +7,6 @@ import type {
   RequestRecord,
   Trip,
   TripEvent,
-  Vehicle,
 } from './types.ts'
 
 export const DEMO_TODAY = '2026-12-07'
@@ -34,26 +33,35 @@ export type TripSnapshot = {
   finished: boolean
 }
 
+export function rideEnds(trip: Trip, request: RequestRecord) {
+  const ride = request.rides.find((item) => item.id === trip.rideId)
+  return {
+    from: ride?.from ?? request.pickup,
+    to: ride?.to ?? request.dropoff,
+  }
+}
+
 export function snapshotTrip(trip: Trip, request: RequestRecord): TripSnapshot {
+  const ends = rideEnds(trip, request)
   const events = sortedEvents(trip)
   const latest = events.at(-1) ?? null
   if (!latest) {
     return {
       events,
       latest: null,
-      current: request.pickup,
-      next: request.dropoff,
+      current: ends.from,
+      next: ends.to,
       enRoute: false,
       finished: false,
     }
   }
-  const finished = latest.action === 'arrived' && latest.destination.en === request.dropoff.en
+  const finished = latest.action === 'arrived' && latest.destination.en === ends.to.en
   if (latest.action === 'arrived') {
     return {
       events,
       latest,
       current: latest.destination,
-      next: finished ? null : request.dropoff,
+      next: finished ? null : ends.to,
       enRoute: false,
       finished,
     }
@@ -62,7 +70,7 @@ export function snapshotTrip(trip: Trip, request: RequestRecord): TripSnapshot {
     events,
     latest,
     current: null,
-    next: request.dropoff,
+    next: ends.to,
     enRoute: true,
     finished: false,
   }
@@ -79,20 +87,18 @@ export function projectStatus(project: Project, state: DemoState): ProjectStatus
   return 'scheduled'
 }
 
-export function quotationReady(
-  quotation: Quotation,
-  request: RequestRecord | undefined,
-  vehicles: Vehicle[],
-) {
+export function quotationReady(quotation: Quotation, request: RequestRecord | undefined) {
   if (!request) return false
   if (quotation.price == null || quotation.price <= 0) return false
   if (!quotation.validUntil) return false
-  if (quotation.assignments.length === 0) return false
-  return quotation.assignments.every((assignment) => {
-    const vehicle = vehicles.find((item) => item.id === assignment.vehicleId)
-    const driverOk = assignment.driverId.length > 0
-    return Boolean(vehicle && vehicle.vehicleTypeId === request.vehicleTypeId && driverOk)
-  })
+  return true
+}
+
+export function guestSummary(locale: 'en' | 'ar', request: RequestRecord) {
+  const names = request.guests.map((guest) => pick(locale, guest.name))
+  if (names.length === 0) return pick(locale, request.guestName)
+  if (names.length === 1) return names[0] ?? ''
+  return `${names[0]} + ${names.length - 1}`
 }
 
 export function last14Days() {
@@ -135,7 +141,11 @@ export function isVehicleUsed(state: DemoState, id: string) {
   return (
     state.quotations.some((quotation) =>
       quotation.assignments.some((assignment) => assignment.vehicleId === id),
-    ) || state.trips.some((trip) => trip.vehicleId === id)
+    ) ||
+    state.projects.some((project) =>
+      project.assignments.some((assignment) => assignment.vehicleId === id),
+    ) ||
+    state.trips.some((trip) => trip.vehicleId === id)
   )
 }
 
@@ -143,6 +153,11 @@ export function isDriverUsed(state: DemoState, id: string) {
   return (
     state.quotations.some((quotation) =>
       quotation.assignments.some((assignment) => assignment.driverId === id),
-    ) || state.trips.some((trip) => trip.driverId === id)
+    ) ||
+    state.projects.some((project) =>
+      project.assignments.some((assignment) => assignment.driverId === id),
+    ) ||
+    state.trips.some((trip) => trip.driverId === id) ||
+    state.vehicles.some((vehicle) => vehicle.driverId === id)
   )
 }

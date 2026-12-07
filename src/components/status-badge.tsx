@@ -13,6 +13,7 @@ const keys = {
   in_progress: 'status.in_progress',
   completed: 'status.completed',
   departed: 'status.departed',
+  on_board: 'status.on_board',
   arrived: 'status.arrived',
 } as const
 
@@ -27,6 +28,7 @@ const tones: Record<keyof typeof keys, string> = {
   in_progress: 'border-amber-200 bg-amber-50 text-amber-800',
   completed: 'border-emerald-200 bg-emerald-50 text-emerald-800',
   departed: 'border-blue-200 bg-blue-50 text-blue-800',
+  on_board: 'border-sky-200 bg-sky-50 text-sky-800',
   arrived: 'border-emerald-200 bg-emerald-50 text-emerald-800',
 }
 

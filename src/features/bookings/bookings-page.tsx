@@ -4,7 +4,7 @@ import type { LegacyColumnDef } from '@tanstack/react-table/legacy'
 import { DataTable } from '../../components/data-table.tsx'
 import { FilterChips, PageHeader } from '../../components/blocks.tsx'
 import { StatusBadge } from '../../components/status-badge.tsx'
-import { byId, pick, projectStatus } from '../../domain/derive.ts'
+import { byId, guestSummary, pick, projectStatus } from '../../domain/derive.ts'
 import type { ProjectStatus } from '../../domain/types.ts'
 import { formatDate } from '../../lib/format.ts'
 import { useI18n } from '../../i18n/language.tsx'
@@ -35,10 +35,12 @@ export function BookingsPage() {
         return {
           id: project.id,
           status: derived,
-          guest: request ? pick(locale, request.guestName) : '',
+          guest: request ? guestSummary(locale, request) : '',
           city: city ? pick(locale, city.name) : '',
           start: request ? formatDate(request.startDate, locale) : '',
-          route: request ? `${pick(locale, request.pickup)} → ${pick(locale, request.dropoff)}` : '',
+          route: request?.rides[0]
+            ? `${pick(locale, request.rides[0].from)} → ${pick(locale, request.rides[0].to)}`
+            : '',
         }
       })
       .filter((row) => {

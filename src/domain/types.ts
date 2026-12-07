@@ -27,7 +27,7 @@ export type QuotationStatus = 'draft' | 'sent' | 'rejected' | 'approved'
 
 export type ProjectStatus = 'scheduled' | 'in_progress' | 'completed'
 
-export type TripEventAction = 'departed' | 'arrived'
+export type TripEventAction = 'departed' | 'on_board' | 'arrived'
 
 export type City = {
   id: string
@@ -44,8 +44,10 @@ export type VehicleType = {
 export type Vehicle = {
   id: string
   code: string
+  plate: string
   vehicleTypeId: string
   cityId: string
+  driverId: string
   active: boolean
 }
 
@@ -61,6 +63,30 @@ export type Client = {
   name: Localized
 }
 
+export type Guest = {
+  id: string
+  name: Localized
+  phone: string
+  category: string
+}
+
+export type Ride = {
+  id: string
+  label: Localized
+  date: string
+  time: string
+  from: Localized
+  to: Localized
+  guestIds: string[]
+  vehiclesNeeded: number
+}
+
+export type Escort = {
+  id: string
+  name: Localized
+  phone: string
+}
+
 export type RequestRecord = {
   id: string
   clientId: string
@@ -71,6 +97,8 @@ export type RequestRecord = {
   dropoff: Localized
   guestName: Localized
   guestPhone: string
+  guests: Guest[]
+  rides: Ride[]
   quotationId: string | null
   status: RequestStatus
   changeReason: Localized | null
@@ -80,6 +108,17 @@ export type Assignment = {
   id: string
   vehicleId: string
   driverId: string
+  escortId: string
+}
+
+export type RideAssignment = {
+  id: string
+  rideId: string
+  vehicleId: string
+  driverId: string
+  escortId: string
+  guestIds: string[]
+  bags: boolean
 }
 
 export type Quotation = {
@@ -87,7 +126,7 @@ export type Quotation = {
   number: string
   requestId: string
   price: number | null
-  currency: 'SAR'
+  currency: string
   validUntil: string | null
   notes: Localized
   assignments: Assignment[]
@@ -105,8 +144,12 @@ export type TripEvent = {
 export type Trip = {
   id: string
   projectId: string
+  rideId: string
   vehicleId: string
   driverId: string
+  escortId: string
+  guestIds: string[]
+  bags: boolean
   events: TripEvent[]
 }
 
@@ -115,6 +158,7 @@ export type Project = {
   requestId: string
   quotationId: string
   tripIds: string[]
+  assignments: RideAssignment[]
 }
 
 export type Permissions = Record<RoleId, Record<ScreenId, PermissionAction[]>>
@@ -125,6 +169,7 @@ export type DemoState = {
   vehicles: Vehicle[]
   drivers: Driver[]
   clients: Client[]
+  escorts: Escort[]
   requests: RequestRecord[]
   quotations: Quotation[]
   projects: Project[]
@@ -137,4 +182,4 @@ export type RequestPatch = Pick<
   'vehicleTypeId' | 'cityId' | 'startDate' | 'pickup' | 'dropoff' | 'guestName' | 'guestPhone'
 >
 
-export type QuotationPatch = Pick<Quotation, 'price' | 'validUntil' | 'notes' | 'assignments'>
+export type QuotationPatch = Pick<Quotation, 'price' | 'validUntil' | 'currency' | 'notes' | 'assignments'>

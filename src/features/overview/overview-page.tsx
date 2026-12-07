@@ -10,10 +10,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { ArrowUpRight, Briefcase, FileText, Inbox, RefreshCw, Route } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { last14Days, pick, projectStatus, snapshotTrip } from '../../domain/derive.ts'
+import { guestSummary, last14Days, pick, projectStatus, snapshotTrip } from '../../domain/derive.ts'
 import type { QuotationStatus, RequestStatus } from '../../domain/types.ts'
-import { formatDayLabel } from '../../lib/format.ts'
+import { formatDate, formatDayLabel } from '../../lib/format.ts'
+import { cn } from 'cn'
 import type { MessageKey } from '../../i18n/catalog.ts'
 import { useI18n } from '../../i18n/language.tsx'
 import { useDemo } from '../../store/demo-store.tsx'
@@ -23,7 +25,7 @@ const requestStatuses: RequestStatus[] = ['pending', 'change_requested', 'approv
 const quotationStatuses: QuotationStatus[] = ['draft', 'sent', 'rejected', 'approved']
 
 export function OverviewPage() {
-  const { t, locale } = useI18n()
+  const { t, locale, dir } = useI18n()
   const { state, can } = useDemo()
   const showRequests = can('requests', 'view')
   const showQuotations = can('quotations', 'view')
@@ -46,21 +48,46 @@ export function OverviewPage() {
 
   const cards = [
     showRequests
-      ? { label: t('cards.pending'), value: pending, to: '/requests?status=pending' }
+      ? { label: t('cards.pending'), value: pending, to: '/requests?status=pending', icon: Inbox, tone: 'text-blue-600' }
       : null,
     showRequests
-      ? { label: t('cards.changeRequests'), value: changes, to: '/requests?status=change_requested' }
+      ? {
+          label: t('cards.changeRequests'),
+          value: changes,
+          to: '/requests?status=change_requested',
+          icon: RefreshCw,
+          tone: 'text-sky-600',
+        }
       : null,
     showQuotations
-      ? { label: t('cards.waiting'), value: waiting, to: '/quotations?status=sent' }
+      ? { label: t('cards.waiting'), value: waiting, to: '/quotations?status=sent', icon: FileText, tone: 'text-amber-600' }
       : null,
     showBookings
-      ? { label: t('cards.activeProjects'), value: activeProjects, to: '/bookings?status=active' }
+      ? {
+          label: t('cards.activeProjects'),
+          value: activeProjects,
+          to: '/bookings?status=active',
+          icon: Briefcase,
+          tone: 'text-emerald-600',
+        }
       : null,
     showTrips
-      ? { label: t('cards.departedTrips'), value: departedTrips, to: '/trips?action=departed' }
+      ? { label: t('cards.departedTrips'), value: departedTrips, to: '/trips?action=departed', icon: Route, tone: 'text-brand' }
       : null,
   ].filter((card) => card !== null)
+
+  const notices = [
+    showRequests
+      ? state.requests
+          .filter((request) => request.status === 'pending')
+          .sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
+      : undefined,
+    showRequests
+      ? state.requests
+          .filter((request) => request.status === 'change_requested')
+          .sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
+      : undefined,
+  ].filter((request) => request !== undefined)
 
   const requestsByStatus = requestStatuses.map((status) => ({
     name: t(`status.${status}` as MessageKey),
@@ -86,18 +113,51 @@ export function OverviewPage() {
   return (
     <div>
       <PageHeader title={t('overview.title')} subtitle={t('overview.subtitle')} />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.map((card) => (
-          <Link
-            key={card.to}
-            to={card.to}
-            className="rounded-xl border bg-white p-4 shadow-sm transition hover:border-brand"
-          >
-            <p className="text-sm text-slate-500">{card.label}</p>
-            <p className="mt-2 text-3xl font-semibold text-ink">{card.value}</p>
-          </Link>
-        ))}
+      <div className="grid gap-px overflow-hidden rounded-lg border bg-slate-200 sm:grid-cols-2 xl:grid-cols-5">
+        {cards.map((card) => {
+          const Icon = card.icon
+          return (
+            <Link key={card.to} to={card.to} className="bg-white px-5 py-4 transition hover:bg-slate-50">
+              <span className="flex items-center gap-2 text-sm text-slate-600">
+                <Icon className={cn('size-4', card.tone)} />
+                {card.label}
+              </span>
+              <span className="mt-3 block text-3xl font-semibold tracking-tight text-ink">{card.value}</span>
+            </Link>
+          )
+        })}
       </div>
+      {notices.length > 0 ? (
+        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          {notices.map((request) => (
+            <Link
+              key={request.id}
+              to={`/requests?status=${request.status}&id=${request.id}`}
+              className="flex items-center gap-3 rounded-lg border bg-white px-4 py-3 transition hover:bg-slate-50"
+            >
+              <span
+                className={cn(
+                  'flex size-9 shrink-0 items-center justify-center rounded-md',
+                  request.status === 'pending' ? 'bg-rose-50 text-rose-600' : 'bg-blue-50 text-blue-600',
+                )}
+              >
+                {request.status === 'pending' ? <Inbox className="size-4" /> : <RefreshCw className="size-4" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-ink">
+                  {request.id} · {guestSummary(locale, request)}
+                </span>
+                <span className="mt-0.5 block text-sm text-slate-500">
+                  {t(request.status === 'pending' ? 'status.pending' : 'status.change_requested')}
+                  {' · '}
+                  {formatDate(request.startDate, locale)}
+                </span>
+              </span>
+              <ArrowUpRight className={cn('size-4 shrink-0 text-slate-400', dir === 'rtl' && '-scale-x-100')} />
+            </Link>
+          ))}
+        </div>
+      ) : null}
       <div className="mt-6 grid gap-4 xl:grid-cols-2">
         {showRequests ? (
           <ChartCard title={t('charts.requestsByStatus')}>
@@ -138,7 +198,7 @@ export function OverviewPage() {
 
 function ChartCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card className="bg-white">
+    <Card className="rounded-lg bg-white">
       <CardHeader>
         <CardTitle className="text-base">{title}</CardTitle>
       </CardHeader>

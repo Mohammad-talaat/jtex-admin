@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
+import { notify } from '../../lib/notify.tsx'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -55,6 +55,7 @@ function CitiesResource() {
       onCreate={() => setDraft({ id: '', name: { ...blankText }, active: true })}
     >
       <SimpleTable
+        headers={[t('common.city'), t('common.status'), t('common.actions')]}
         rows={state.cities.map((city) => ({
           id: city.id,
           cells: [pick(locale, city.name), city.active ? t('common.active') : t('common.inactive')],
@@ -73,7 +74,7 @@ function CitiesResource() {
         onSave={() => {
           if (!draft || !draft.name.en.trim() || !draft.name.ar.trim()) return
           saveCity(draft)
-          toast.success(t('config.saved'))
+          notify({ title: t('toast.savedTitle'), description: t('toast.savedBody') })
           setDraft(null)
         }}
       />
@@ -83,9 +84,11 @@ function CitiesResource() {
         onConfirm={() => {
           if (!pendingDelete) return
           const result = deleteCity(pendingDelete.id)
-          toast[result === 'ok' ? 'success' : 'error'](
-            result === 'ok' ? t('config.deleted') : t('toast.deleteBlocked'),
-          )
+          notify({
+            title: result === 'ok' ? t('toast.deletedTitle') : t('toast.blockedTitle'),
+            description: result === 'ok' ? t('toast.deletedBody') : t('toast.deleteBlocked'),
+            tone: result === 'ok' ? 'success' : 'error',
+          })
           setPendingDelete(null)
         }}
       />
@@ -124,7 +127,7 @@ function TypesResource() {
         onSave={() => {
           if (!draft || !draft.name.en.trim() || !draft.name.ar.trim()) return
           saveVehicleType(draft)
-          toast.success(t('config.saved'))
+          notify({ title: t('toast.savedTitle'), description: t('toast.savedBody') })
           setDraft(null)
         }}
       />
@@ -134,9 +137,11 @@ function TypesResource() {
         onConfirm={() => {
           if (!pendingDelete) return
           const result = deleteVehicleType(pendingDelete.id)
-          toast[result === 'ok' ? 'success' : 'error'](
-            result === 'ok' ? t('config.deleted') : t('toast.deleteBlocked'),
-          )
+          notify({
+            title: result === 'ok' ? t('toast.deletedTitle') : t('toast.blockedTitle'),
+            description: result === 'ok' ? t('toast.deletedBody') : t('toast.deleteBlocked'),
+            tone: result === 'ok' ? 'success' : 'error',
+          })
           setPendingDelete(null)
         }}
       />
@@ -158,29 +163,66 @@ function VehiclesResource() {
         setDraft({
           id: '',
           code: '',
+          plate: '',
           vehicleTypeId: state.vehicleTypes.find((item) => item.active)?.id ?? '',
           cityId: state.cities.find((item) => item.active)?.id ?? '',
+          driverId: state.drivers.find((item) => item.active)?.id ?? '',
           active: true,
         })
       }
     >
-      <SimpleTable
-        rows={state.vehicles.map((vehicle) => {
-          const type = state.vehicleTypes.find((item) => item.id === vehicle.vehicleTypeId)
-          const city = state.cities.find((item) => item.id === vehicle.cityId)
-          return {
-            id: vehicle.id,
-            cells: [
-              vehicle.code,
-              type ? pick(locale, type.name) : '',
-              city ? pick(locale, city.name) : '',
-              vehicle.active ? t('common.active') : t('common.inactive'),
-            ],
-            onEdit: can('vehicles', 'update') ? () => setDraft(vehicle) : undefined,
-            onDelete: can('vehicles', 'delete') ? () => setPendingDelete(vehicle) : undefined,
-          }
-        })}
-      />
+      <div className="overflow-hidden rounded-xl border bg-white">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-start text-slate-500">
+            <tr>
+              <th className="px-3 py-2 text-start font-medium">{t('common.vehicleId')}</th>
+              <th className="px-3 py-2 text-start font-medium">{t('common.type')}</th>
+              <th className="px-3 py-2 text-start font-medium">{t('common.plate')}</th>
+              <th className="px-3 py-2 text-start font-medium">{t('common.driver')}</th>
+              <th className="px-3 py-2 text-start font-medium">{t('common.city')}</th>
+              <th className="px-3 py-2 text-start font-medium">{t('common.status')}</th>
+              <th className="px-3 py-2 text-end font-medium">{t('common.actions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {state.vehicles.map((vehicle) => {
+              const type = state.vehicleTypes.find((item) => item.id === vehicle.vehicleTypeId)
+              const city = state.cities.find((item) => item.id === vehicle.cityId)
+              const driver = state.drivers.find((item) => item.id === vehicle.driverId)
+              return (
+                <tr key={vehicle.id} className="border-t">
+                  <td className="px-3 py-3 font-medium">{vehicle.code}</td>
+                  <td className="px-3 py-3">{type ? pick(locale, type.name) : ''}</td>
+                  <td className="px-3 py-3">{vehicle.plate}</td>
+                  <td className="px-3 py-3">{driver ? pick(locale, driver.name) : ''}</td>
+                  <td className="px-3 py-3">{city ? pick(locale, city.name) : ''}</td>
+                  <td className="px-3 py-3">
+                    {vehicle.active ? (
+                      t('common.active')
+                    ) : (
+                      <Badge variant="outline">{t('common.inactive')}</Badge>
+                    )}
+                  </td>
+                  <td className="px-3 py-3 text-end">
+                    <div className="flex justify-end gap-2">
+                      {can('vehicles', 'update') ? (
+                        <Button type="button" variant="outline" size="sm" onClick={() => setDraft(vehicle)}>
+                          {t('common.edit')}
+                        </Button>
+                      ) : null}
+                      {can('vehicles', 'delete') ? (
+                        <Button type="button" variant="destructive" size="sm" onClick={() => setPendingDelete(vehicle)}>
+                          {t('common.delete')}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
       <Dialog open={Boolean(draft)} onOpenChange={(open) => !open && setDraft(null)}>
         <DialogContent>
           <DialogHeader>
@@ -188,10 +230,16 @@ function VehiclesResource() {
           </DialogHeader>
           {draft ? (
             <div className="grid gap-3">
-              <Field label={t('common.code')}>
+              <Field label={t('common.vehicleId')}>
                 <Input
                   value={draft.code}
                   onChange={(event) => setDraft({ ...draft, code: event.target.value })}
+                />
+              </Field>
+              <Field label={t('common.plate')}>
+                <Input
+                  value={draft.plate}
+                  onChange={(event) => setDraft({ ...draft, plate: event.target.value })}
                 />
               </Field>
               <Field label={t('common.type')}>
@@ -205,6 +253,25 @@ function VehiclesResource() {
                   <SelectContent>
                     {state.vehicleTypes
                       .filter((item) => item.active || item.id === draft.vehicleTypeId)
+                      .map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {pick(locale, item.name)}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label={t('common.driver')}>
+                <Select
+                  value={draft.driverId || undefined}
+                  onValueChange={(driverId) => setDraft({ ...draft, driverId })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {state.drivers
+                      .filter((item) => item.active || item.id === draft.driverId)
                       .map((item) => (
                         <SelectItem key={item.id} value={item.id}>
                           {pick(locale, item.name)}
@@ -242,9 +309,9 @@ function VehiclesResource() {
             <Button
               type="button"
               onClick={() => {
-                if (!draft || !draft.code.trim() || !draft.vehicleTypeId || !draft.cityId) return
+                if (!draft || !draft.code.trim() || !draft.plate.trim() || !draft.vehicleTypeId || !draft.cityId) return
                 saveVehicle(draft)
-                toast.success(t('config.saved'))
+                notify({ title: t('toast.savedTitle'), description: t('toast.savedBody') })
                 setDraft(null)
               }}
             >
@@ -259,9 +326,11 @@ function VehiclesResource() {
         onConfirm={() => {
           if (!pendingDelete) return
           const result = deleteVehicle(pendingDelete.id)
-          toast[result === 'ok' ? 'success' : 'error'](
-            result === 'ok' ? t('config.deleted') : t('toast.deleteBlocked'),
-          )
+          notify({
+            title: result === 'ok' ? t('toast.deletedTitle') : t('toast.blockedTitle'),
+            description: result === 'ok' ? t('toast.deletedBody') : t('toast.deleteBlocked'),
+            tone: result === 'ok' ? 'success' : 'error',
+          })
           setPendingDelete(null)
         }}
       />
@@ -282,6 +351,7 @@ function DriversResource() {
       onCreate={() => setDraft({ id: '', name: { ...blankText }, phone: '', active: true })}
     >
       <SimpleTable
+        headers={[t('drivers.name'), t('drivers.phone'), t('drivers.activity'), t('common.actions')]}
         rows={state.drivers.map((driver) => ({
           id: driver.id,
           cells: [
@@ -328,7 +398,7 @@ function DriversResource() {
               onClick={() => {
                 if (!draft || !draft.name.en.trim() || !draft.name.ar.trim() || !draft.phone.trim()) return
                 saveDriver(draft)
-                toast.success(t('config.saved'))
+                notify({ title: t('toast.savedTitle'), description: t('toast.savedBody') })
                 setDraft(null)
               }}
             >
@@ -343,9 +413,11 @@ function DriversResource() {
         onConfirm={() => {
           if (!pendingDelete) return
           const result = deleteDriver(pendingDelete.id)
-          toast[result === 'ok' ? 'success' : 'error'](
-            result === 'ok' ? t('config.deleted') : t('toast.deleteBlocked'),
-          )
+          notify({
+            title: result === 'ok' ? t('toast.deletedTitle') : t('toast.blockedTitle'),
+            description: result === 'ok' ? t('toast.deletedBody') : t('toast.deleteBlocked'),
+            tone: result === 'ok' ? 'success' : 'error',
+          })
           setPendingDelete(null)
         }}
       />
@@ -380,19 +452,39 @@ function ResourceFrame({
 }
 
 function SimpleTable({
+  headers,
   rows,
 }: {
+  headers?: string[]
   rows: Array<{ id: string; cells: string[]; onEdit?: () => void; onDelete?: () => void }>
 }) {
   const { t } = useI18n()
   return (
     <div className="overflow-hidden rounded-xl border bg-white">
       <table className="w-full text-sm">
+        {headers ? (
+          <thead className="bg-slate-50 text-start text-slate-500">
+            <tr>
+              {headers.map((header, index) => (
+                <th
+                  key={header}
+                  className={
+                    index === headers.length - 1
+                      ? 'px-3 py-2 text-end font-medium'
+                      : 'px-3 py-2 text-start font-medium'
+                  }
+                >
+                  {header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        ) : null}
         <tbody>
           {rows.map((row) => (
             <tr key={row.id} className="border-b last:border-0">
               {row.cells.map((cell, index) => (
-                <td key={`${row.id}-${index}`} className="px-3 py-3">
+                <td key={`${row.id}-${index}`} className="px-3 py-3 text-start">
                   {cell === t('common.inactive') ? <Badge variant="outline">{cell}</Badge> : cell}
                 </td>
               ))}
