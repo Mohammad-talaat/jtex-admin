@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { notify } from '../../lib/notify.tsx'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { DemoCallout, Field, LockedNote, PageHeader, ReasonDialog } from '../../components/blocks.tsx'
 import { RidesTable } from '../../components/rides-table.tsx'
@@ -40,7 +47,6 @@ export function QuotationDetailPage() {
   const client = byId(state.clients, request.clientId)
   const city = byId(state.cities, request.cityId)
   const vehicleType = byId(state.vehicleTypes, request.vehicleTypeId)
-  const project = state.projects.find((item) => item.quotationId === quotation.id)
   const editable = can('quotations', 'update') && (quotation.status === 'draft' || quotation.status === 'rejected')
   const ready = quotationReady({ ...draft, status: quotation.status }, request)
 
@@ -51,7 +57,24 @@ export function QuotationDetailPage() {
       currency: draft?.currency || 'SAR',
       notes: draft?.notes ?? { en: '', ar: '' },
       assignments: (draft?.assignments ?? []).filter((row) => row.vehicleId && row.driverId),
+      rideAssignments: [],
     }
+  }
+
+  function setAssignment(next: { vehicleId?: string; driverId?: string; escortId?: string }) {
+    setDraft((current) => {
+      if (!current) return current
+      const first = current.assignments[0] ?? {
+        id: `ASG-${current.id}`,
+        vehicleId: '',
+        driverId: '',
+        escortId: '',
+      }
+      return {
+        ...current,
+        assignments: [{ ...first, ...next }, ...current.assignments.slice(1)],
+      }
+    })
   }
 
   return (
@@ -82,6 +105,36 @@ export function QuotationDetailPage() {
           <RidesTable request={request} />
         </div>
       </section>
+      {editable ? (
+        <section className="grid gap-3 rounded-xl border bg-white p-4">
+          <h2 className="text-sm font-semibold text-ink">{t('quotations.assignment')}</h2>
+          <AssignmentSelect
+            placeholder={t('common.vehicle')}
+            value={draft.assignments[0]?.vehicleId ?? ''}
+            options={state.vehicles
+              .filter((vehicle) => vehicle.active || vehicle.id === draft.assignments[0]?.vehicleId)
+              .map((vehicle) => ({ value: vehicle.id, label: vehicle.code }))}
+            onChange={(vehicleId) => {
+              const vehicle = byId(state.vehicles, vehicleId)
+              setAssignment({ vehicleId, driverId: vehicle?.driverId ?? draft.assignments[0]?.driverId ?? '' })
+            }}
+          />
+          <AssignmentSelect
+            placeholder={t('common.driver')}
+            value={draft.assignments[0]?.driverId ?? ''}
+            options={state.drivers
+              .filter((driver) => driver.active || driver.id === draft.assignments[0]?.driverId)
+              .map((driver) => ({ value: driver.id, label: pick(locale, driver.name) }))}
+            onChange={(driverId) => setAssignment({ driverId })}
+          />
+          <AssignmentSelect
+            placeholder={t('common.escort')}
+            value={draft.assignments[0]?.escortId ?? ''}
+            options={state.escorts.map((escort) => ({ value: escort.id, label: pick(locale, escort.name) }))}
+            onChange={(escortId) => setAssignment({ escortId })}
+          />
+        </section>
+      ) : null}
       <section className="grid gap-4 rounded-xl border bg-white p-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label={t('common.price')}>
@@ -163,23 +216,14 @@ export function QuotationDetailPage() {
                 if (!projectId) return
                 notify({
                   title: t('toast.approvedTitle'),
-                  description: t('toast.approvedQuotation', { id: projectId }),
+                  description: t('toast.approvedQuotation'),
                 })
-                navigate(`/bookings/${projectId}`)
               }}
             >
               {t('quotations.approve')}
             </Button>
           </div>
         </DemoCallout>
-      ) : null}
-      {project ? (
-        <Button type="button" variant="outline" className="w-fit" asChild>
-          <Link to={`/bookings/${project.id}`}>
-            {project.id}
-            <ChevronRight className="rtl:rotate-180" />
-          </Link>
-        </Button>
       ) : null}
       <ReasonDialog
         open={reasonOpen}
@@ -231,5 +275,32 @@ function NoteFields({
         />
       </Field>
     </div>
+  )
+}
+
+function AssignmentSelect({
+  placeholder,
+  value,
+  options,
+  onChange,
+}: {
+  placeholder: string
+  value: string
+  options: Array<{ value: string; label: string }>
+  onChange: (value: string) => void
+}) {
+  return (
+    <Select value={value || undefined} onValueChange={onChange}>
+      <SelectTrigger className="w-full data-placeholder:text-muted-foreground">
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }

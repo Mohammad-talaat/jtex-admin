@@ -6,7 +6,6 @@ export const SCREENS: ScreenId[] = [
   'overview',
   'requests',
   'quotations',
-  'bookings',
   'trips',
   'cities',
   'vehicleTypes',
@@ -17,7 +16,7 @@ export const SCREENS: ScreenId[] = [
 
 export const CONFIG_SCREENS: ScreenId[] = ['cities', 'vehicles', 'drivers']
 
-export const VIEW_ONLY_SCREENS = new Set<ScreenId>(['overview', 'bookings', 'trips'])
+export const VIEW_ONLY_SCREENS = new Set<ScreenId>(['overview', 'trips'])
 
 export const ACTIONS: PermissionAction[] = ['view', 'create', 'update', 'delete']
 
@@ -25,7 +24,6 @@ export const SCREEN_PATH: Record<ScreenId, string> = {
   overview: '/',
   requests: '/requests',
   quotations: '/quotations',
-  bookings: '/bookings',
   trips: '/trips',
   cities: '/config/cities',
   vehicleTypes: '/config/vehicle-types',
@@ -46,7 +44,6 @@ function row(
     overview: none,
     requests: none,
     quotations: none,
-    bookings: none,
     trips: none,
     cities: none,
     vehicleTypes: none,
@@ -62,20 +59,17 @@ export function seedPermissions(): Permissions {
     operations: row({
       overview: view,
       requests: viewUpdate,
-      bookings: view,
       trips: view,
     }),
     commercial: row({
       overview: view,
       quotations: viewUpdate,
-      bookings: view,
       trips: view,
     }),
     admin: row({
       overview: view,
       requests: viewUpdate,
       quotations: viewUpdate,
-      bookings: view,
       trips: view,
       cities: full,
       vehicleTypes: full,

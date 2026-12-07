@@ -3,8 +3,6 @@ import { Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '../components/shell/app-shell.tsx'
 import { SCREENS, SCREEN_PATH, canAccess } from '../domain/permissions.ts'
 import type { ScreenId } from '../domain/types.ts'
-import { BookingDetailPage } from '../features/bookings/booking-detail-page.tsx'
-import { BookingsPage } from '../features/bookings/bookings-page.tsx'
 import { CitiesPage, DriversPage, VehicleTypesPage, VehiclesPage } from '../features/config/config-pages.tsx'
 import { OverviewPage } from '../features/overview/overview-page.tsx'
 import { QuotationDetailPage } from '../features/quotations/quotation-detail-page.tsx'
@@ -55,22 +53,6 @@ export function AppRoutes() {
           element={
             <Guard screen="quotations">
               <QuotationDetailPage />
-            </Guard>
-          }
-        />
-        <Route
-          path="bookings"
-          element={
-            <Guard screen="bookings">
-              <BookingsPage />
-            </Guard>
-          }
-        />
-        <Route
-          path="bookings/:id"
-          element={
-            <Guard screen="bookings">
-              <BookingDetailPage />
             </Guard>
           }
         />

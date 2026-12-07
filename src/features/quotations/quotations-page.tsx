@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ChevronDown } from 'lucide-react'
 import { notify } from '../../lib/notify.tsx'
 import type { LegacyColumnDef } from '@tanstack/react-table/legacy'
@@ -22,7 +22,7 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { DataTable } from '../../components/data-table.tsx'
-import { Field, PageHeader } from '../../components/blocks.tsx'
+import { Field, PageHeader, ResetFiltersButton } from '../../components/blocks.tsx'
 import { StatusBadge } from '../../components/status-badge.tsx'
 import { byId, DEMO_TODAY, pick, quotationReady } from '../../domain/derive.ts'
 import type { Localized, Quotation, QuotationStatus } from '../../domain/types.ts'
@@ -228,6 +228,17 @@ export function QuotationsPage() {
             ) : null}
           </PopoverContent>
         </Popover>
+        <ResetFiltersButton
+          onClick={() => {
+            const nextParams = new URLSearchParams(params)
+            nextParams.delete('status')
+            nextParams.delete('client')
+            nextParams.delete('city')
+            nextParams.delete('from')
+            nextParams.delete('to')
+            setParams(nextParams)
+          }}
+        />
       </div>
       <DataTable
         data={rows}
@@ -298,17 +309,27 @@ function FilterMenu({
   )
 }
 
+function sheetSnapshot(form: FormState) {
+  return JSON.stringify({
+    price: form.price,
+    validUntil: form.validUntil,
+    currency: form.currency,
+    notes: form.notes,
+    vehicleId: form.vehicleId,
+    driverId: form.driverId,
+    escortId: form.escortId,
+  })
+}
+
 function QuotationSheet({ quotation, onDone }: { quotation: Quotation; onDone: () => void }) {
   const { t, locale } = useI18n()
   const { state, can, saveQuotation } = useDemo()
   const [form, setForm] = useState<FormState>(() => blankForm())
+  const [baseline, setBaseline] = useState('')
 
   useEffect(() => {
     const assignment = quotation.assignments[0]
-    const project = state.projects.find((item) => item.quotationId === quotation.id)
-    const projectRow =
-      project?.assignments.find((row) => row.vehicleId === assignment?.vehicleId) ?? project?.assignments[0]
-    setForm({
+    const nextForm = {
       requestId: quotation.requestId,
       price: quotation.price == null ? '' : String(quotation.price),
       validUntil: quotation.validUntil ?? '',
@@ -316,9 +337,11 @@ function QuotationSheet({ quotation, onDone }: { quotation: Quotation; onDone: (
       notes: quotation.notes[locale] ?? '',
       vehicleId: assignment?.vehicleId ?? '',
       driverId: assignment?.driverId ?? '',
-      escortId: assignment?.escortId || projectRow?.escortId || '',
-    })
-  }, [locale, quotation, state.projects])
+      escortId: assignment?.escortId ?? '',
+    }
+    setForm(nextForm)
+    setBaseline(sheetSnapshot(nextForm))
+  }, [locale, quotation])
 
   const request = byId(state.requests, form.requestId || quotation.requestId)
   const editable =
@@ -330,11 +353,11 @@ function QuotationSheet({ quotation, onDone }: { quotation: Quotation; onDone: (
       en: locale === 'en' ? form.notes : (quotation?.notes.en ?? ''),
       ar: locale === 'ar' ? form.notes : (quotation?.notes.ar ?? ''),
     }
-    const kept = quotation?.assignments.slice(1) ?? []
+    const kept = quotation.assignments.slice(1)
     const assignments = form.vehicleId
       ? [
           {
-            id: quotation?.assignments[0]?.id ?? `ASG-${quotation?.id ?? 'new'}`,
+            id: quotation.assignments[0]?.id ?? `ASG-${quotation.id}`,
             vehicleId: form.vehicleId,
             driverId: form.driverId,
             escortId: form.escortId,
@@ -348,31 +371,39 @@ function QuotationSheet({ quotation, onDone }: { quotation: Quotation; onDone: (
       currency: form.currency.trim() || 'SAR',
       notes,
       assignments,
+      rideAssignments: [],
     }
   }
 
+  const tripCount = state.trips.filter((trip) => {
+    const project = byId(state.projects, trip.projectId)
+    return project?.quotationId === quotation.id
+  }).length
+  const rejected = quotation.status === 'rejected'
+  const readyToSend = quotationReady(
+    {
+      id: quotation.id,
+      number: quotation.number,
+      requestId: form.requestId,
+      status: quotation.status,
+      rejectionReason: quotation.rejectionReason,
+      ...patch(),
+    },
+    request,
+  )
+
   function submit() {
     const next = patch()
-    const ready = quotationReady(
-      {
-        id: quotation?.id ?? 'new',
-        number: quotation?.number ?? 'new',
-        requestId: form.requestId,
-        status: quotation?.status ?? 'draft',
-        rejectionReason: null,
-        ...next,
-      },
-      request,
-    )
-    const sent = saveQuotation(quotation.id, next, ready)
+    if (!readyToSend) {
+      notify({ title: t('toast.blockedTitle'), description: t('toast.invalidSend'), tone: 'error' })
+      return
+    }
+    const sent = saveQuotation(quotation.id, next, true)
     if (!sent) {
       notify({ title: t('toast.blockedTitle'), description: t('toast.invalidSend'), tone: 'error' })
       return
     }
-    notify({
-      title: ready ? t('toast.sentTitle') : t('toast.savedTitle'),
-      description: ready ? t('toast.sent') : t('quotations.saved'),
-    })
+    notify({ title: t('toast.sentTitle'), description: t('toast.sent') })
     onDone()
   }
 
@@ -393,10 +424,6 @@ function QuotationSheet({ quotation, onDone }: { quotation: Quotation; onDone: (
         { label: t('common.phone'), value: request.guestPhone || t('common.none'), ltr: true },
       ]
     : []
-
-  const vehicles = state.vehicles.filter((vehicle) => vehicle.active || vehicle.id === form.vehicleId)
-  const drivers = state.drivers.filter((driver) => driver.active || driver.id === form.driverId)
-  const escorts = state.escorts
 
   return (
     <div className="grid gap-6">
@@ -423,37 +450,40 @@ function QuotationSheet({ quotation, onDone }: { quotation: Quotation; onDone: (
         ) : null}
       </section>
 
-      <section className="grid gap-3">
-        <h2 className="text-sm font-semibold text-ink">{t('quotations.assignment')}</h2>
-        <Choice
-          placeholder={t('common.vehicle')}
-          value={form.vehicleId}
-          disabled={!editable}
-          options={vehicles.map((vehicle) => ({ value: vehicle.id, label: vehicle.code }))}
-          onChange={(vehicleId) => {
-            const vehicle = byId(state.vehicles, vehicleId)
-            setForm((current) => ({
-              ...current,
-              vehicleId,
-              driverId: vehicle?.driverId || current.driverId,
-            }))
-          }}
-        />
-        <Choice
-          placeholder={t('common.driver')}
-          value={form.driverId}
-          disabled={!editable}
-          options={drivers.map((driver) => ({ value: driver.id, label: pick(locale, driver.name) }))}
-          onChange={(driverId) => setForm((current) => ({ ...current, driverId }))}
-        />
-        <Choice
-          placeholder={t('common.escort')}
-          value={form.escortId}
-          disabled={!editable}
-          options={escorts.map((escort) => ({ value: escort.id, label: pick(locale, escort.name) }))}
-          onChange={(escortId) => setForm((current) => ({ ...current, escortId }))}
-        />
-      </section>
+      {editable ? (
+        <section className="grid gap-3">
+          <h2 className="text-sm font-semibold text-ink">{t('quotations.assignment')}</h2>
+          <Choice
+            placeholder={t('common.vehicle')}
+            value={form.vehicleId}
+            options={state.vehicles
+              .filter((vehicle) => vehicle.active || vehicle.id === form.vehicleId)
+              .map((vehicle) => ({ value: vehicle.id, label: vehicle.code }))}
+            onChange={(vehicleId) => {
+              const vehicle = byId(state.vehicles, vehicleId)
+              setForm((current) => ({
+                ...current,
+                vehicleId,
+                driverId: vehicle?.driverId || current.driverId,
+              }))
+            }}
+          />
+          <Choice
+            placeholder={t('common.driver')}
+            value={form.driverId}
+            options={state.drivers
+              .filter((driver) => driver.active || driver.id === form.driverId)
+              .map((driver) => ({ value: driver.id, label: pick(locale, driver.name) }))}
+            onChange={(driverId) => setForm((current) => ({ ...current, driverId }))}
+          />
+          <Choice
+            placeholder={t('common.escort')}
+            value={form.escortId}
+            options={state.escorts.map((escort) => ({ value: escort.id, label: pick(locale, escort.name) }))}
+            onChange={(escortId) => setForm((current) => ({ ...current, escortId }))}
+          />
+        </section>
+      ) : null}
 
       <section className="grid gap-3">
         <h2 className="text-sm font-semibold text-ink">{t('quotations.preparation')}</h2>
@@ -489,11 +519,30 @@ function QuotationSheet({ quotation, onDone }: { quotation: Quotation; onDone: (
           />
         </Field>
         {editable ? (
-          <Button type="button" onClick={submit}>
-            {t('quotations.saveOrSend')}
+          <Button
+            type="button"
+            disabled={rejected ? sheetSnapshot(form) === baseline : !readyToSend}
+            className={
+              rejected
+                ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+                : 'bg-brand text-white hover:bg-brand/90'
+            }
+            onClick={submit}
+          >
+            {t(rejected ? 'quotations.resend' : 'quotations.sendQuotation')}
           </Button>
         ) : null}
       </section>
+      {quotation.status === 'approved' ? (
+        <Button variant="outline" className="h-9 w-full gap-2" asChild>
+          <Link to={`/trips?quotation=${quotation.id}`}>
+            <span>{t('quotations.viewTrips')}</span>
+            <span className="text-xs font-normal text-slate-500">
+              {t(tripCount === 1 ? 'quotations.tripCountOne' : 'quotations.tripCount', { count: tripCount })}
+            </span>
+          </Link>
+        </Button>
+      ) : null}
     </div>
   )
 }
@@ -501,18 +550,16 @@ function QuotationSheet({ quotation, onDone }: { quotation: Quotation; onDone: (
 function Choice({
   placeholder,
   value,
-  disabled,
   options,
   onChange,
 }: {
   placeholder: string
   value: string
-  disabled: boolean
   options: Array<{ value: string; label: string }>
   onChange: (value: string) => void
 }) {
   return (
-    <Select value={value || undefined} onValueChange={onChange} disabled={disabled}>
+    <Select value={value || undefined} onValueChange={onChange}>
       <SelectTrigger className="w-full data-placeholder:text-muted-foreground">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>

@@ -11,6 +11,7 @@ import type {
   Quotation,
   RequestRecord,
   Ride,
+  RideAssignment,
   Trip,
   TripEvent,
 } from './types.ts'
@@ -247,10 +248,32 @@ export function createSeed(): DemoState {
     requests.push(withPlan(request))
   }
 
-  function addQuotation(quotation: Quotation) {
-    quotations.push(quotation)
+  function rideSlots(request: RequestRecord, cars: Assignment[]): RideAssignment[] {
+    return request.rides.flatMap((ride) => {
+      const needed = Math.max(ride.vehiclesNeeded, 1)
+      return Array.from({ length: needed }, (_, index) => {
+        const car = cars[Math.min(index, Math.max(cars.length - 1, 0))]
+        const named = cars.length > 0
+        return {
+          id: `slot-${ride.id}-${index}`,
+          rideId: ride.id,
+          vehicleId: named ? car.vehicleId : '',
+          driverId: named ? car.driverId : '',
+          escortId: named ? car.escortId : '',
+          guestIds: named ? [...ride.guestIds] : [],
+          bags: false,
+        }
+      })
+    })
+  }
+
+  function addQuotation(quotation: Omit<Quotation, 'rideAssignments'>) {
     const request = requests.find((item) => item.id === quotation.requestId)
     if (request) request.quotationId = quotation.id
+    quotations.push({
+      ...quotation,
+      rideAssignments: request ? rideSlots(request, quotation.assignments) : [],
+    })
   }
 
   addRequest({
@@ -378,7 +401,7 @@ export function createSeed(): DemoState {
 
   function addProject(input: {
     request: RequestInput
-    quotation: Quotation
+    quotation: Omit<Quotation, 'rideAssignments'>
     rides?: Ride[]
     tripRows: Array<{
       id: string
@@ -408,20 +431,23 @@ export function createSeed(): DemoState {
       if (!bags) escortCursor += 1
       return { ...row, bags, escortId, rideId: row.rideId ?? defaultRideId, guestIds: bags ? [] : [guestId] }
     })
+    const rideAssignments = rows.map((row) => ({
+      id: row.id,
+      rideId: row.rideId,
+      vehicleId: row.vehicleId,
+      driverId: row.driverId,
+      escortId: row.escortId,
+      guestIds: row.guestIds,
+      bags: row.bags,
+    }))
+    const savedQuotation = quotations.find((item) => item.id === input.quotation.id)
+    if (savedQuotation) savedQuotation.rideAssignments = rideAssignments
     projects.push({
       id: projectId,
       requestId: input.request.id,
       quotationId: input.quotation.id,
       tripIds,
-      assignments: rows.map((row) => ({
-        id: row.id,
-        rideId: row.rideId,
-        vehicleId: row.vehicleId,
-        driverId: row.driverId,
-        escortId: row.escortId,
-        guestIds: row.guestIds,
-        bags: row.bags,
-      })),
+      assignments: rideAssignments,
     })
     for (const row of rows) {
       trips.push({
@@ -484,10 +510,34 @@ export function createSeed(): DemoState {
       leg('REQ-2406-r4', L('Departure', 'المغادرة'), '2026-12-25', '08:30', scheduledHotel, scheduledPickup),
     ],
     tripRows: [
-      { id: 'TRP-2406', rideId: 'REQ-2406-r1', vehicleId: 'v-mak-suv-1', driverId: 'd5', events: [] },
-      { id: 'TRP-2406-2', rideId: 'REQ-2406-r2', vehicleId: 'v-mak-suv-1', driverId: 'd5', events: [] },
-      { id: 'TRP-2406-3', rideId: 'REQ-2406-r3', vehicleId: 'v-mak-suv-1', driverId: 'd5', events: [] },
-      { id: 'TRP-2406-4', rideId: 'REQ-2406-r4', vehicleId: 'v-mak-suv-1', driverId: 'd5', events: [] },
+      {
+        id: 'TRP-2406',
+        rideId: 'REQ-2406-r1',
+        vehicleId: 'v-mak-suv-1',
+        driverId: 'd5',
+        events: [event('EVT-2406', '2026-12-22T10:00:00+03:00', 'departed', scheduledPickup)],
+      },
+      {
+        id: 'TRP-2406-2',
+        rideId: 'REQ-2406-r2',
+        vehicleId: 'v-mak-suv-1',
+        driverId: 'd5',
+        events: [event('EVT-2406-2A', '2026-12-23T17:05:00+03:00', 'arrived', scheduledEvent)],
+      },
+      {
+        id: 'TRP-2406-3',
+        rideId: 'REQ-2406-r3',
+        vehicleId: 'v-mak-suv-1',
+        driverId: 'd5',
+        events: [event('EVT-2406-3', '2026-12-23T21:00:00+03:00', 'departed', scheduledEvent)],
+      },
+      {
+        id: 'TRP-2406-4',
+        rideId: 'REQ-2406-r4',
+        vehicleId: 'v-mak-suv-1',
+        driverId: 'd5',
+        events: [event('EVT-2406-4A', '2026-12-25T09:10:00+03:00', 'arrived', scheduledPickup)],
+      },
     ],
   })
 
@@ -525,7 +575,8 @@ export function createSeed(): DemoState {
       rejectionReason: null,
     },
     rides: [
-      leg('REQ-2407-r1', L('Arrival', 'الوصول'), '2026-12-07', '08:10', progressPickup, progressHotel, 2),
+      leg('REQ-2407-r1', L('Arrival', 'الوصول'), '2026-12-07', '08:10', progressPickup, progressHotel),
+      leg('REQ-2407-r1b', L('Arrival, second van', 'الوصول، الفان الثاني'), '2026-12-07', '08:50', progressPickup, progressDropoff),
       leg('REQ-2407-r2', L('To the event', 'إلى الفعالية'), '2026-12-08', '17:00', progressHotel, progressDropoff, 2),
       leg('REQ-2407-r3', L('Back to the hotel', 'العودة إلى الفندق'), '2026-12-08', '22:30', progressDropoff, progressHotel, 2),
       leg('REQ-2407-r4', L('Departure', 'المغادرة'), '2026-12-10', '07:45', progressHotel, progressPickup, 2),
@@ -541,7 +592,15 @@ export function createSeed(): DemoState {
           event('EVT-2407-O', '2026-12-07T08:22:00+03:00', 'on_board', progressPickup),
         ],
       },
-      { id: 'TRP-2407-B', rideId: 'REQ-2407-r1', vehicleId: 'v-ruh-van-2', driverId: 'd3', events: [] },
+      {
+        id: 'TRP-2407-B',
+        rideId: 'REQ-2407-r1b',
+        vehicleId: 'v-ruh-van-2',
+        driverId: 'd3',
+        events: [
+          event('EVT-2407-B', '2026-12-07T08:50:00+03:00', 'departed', progressPickup),
+        ],
+      },
       { id: 'TRP-2407-2A', rideId: 'REQ-2407-r2', vehicleId: 'v-ruh-van-1', driverId: 'd2', events: [] },
       { id: 'TRP-2407-2B', rideId: 'REQ-2407-r2', vehicleId: 'v-ruh-van-2', driverId: 'd3', events: [] },
       { id: 'TRP-2407-3A', rideId: 'REQ-2407-r3', vehicleId: 'v-ruh-van-1', driverId: 'd2', events: [] },
@@ -596,6 +655,7 @@ export function createSeed(): DemoState {
         events: [
           event('EVT-2413', '2026-12-07T09:40:00+03:00', 'departed', openPickup),
           event('EVT-2413-O', '2026-12-07T09:52:00+03:00', 'on_board', openPickup),
+          event('EVT-2413-A', '2026-12-07T10:15:00+03:00', 'arrived', openHotel),
         ],
       },
       { id: 'TRP-2413-2', rideId: 'REQ-2413-r2', vehicleId: 'v-dmm-sed-1', driverId: 'd6', events: [] },

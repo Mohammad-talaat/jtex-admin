@@ -37,13 +37,15 @@ export function FilterChips({
   value,
   options,
   onChange,
+  onReset,
 }: {
   value: string
   options: Array<{ value: string; label: string }>
   onChange: (value: string) => void
+  onReset?: () => void
 }) {
   return (
-    <div className="mb-4 flex flex-wrap gap-2">
+    <div className="mb-4 flex flex-wrap items-center gap-2">
       {options.map((option) => (
         <button
           key={option.value}
@@ -59,7 +61,22 @@ export function FilterChips({
           {option.label}
         </button>
       ))}
+      {onReset ? <ResetFiltersButton onClick={onReset} /> : null}
     </div>
+  )
+}
+
+export function ResetFiltersButton({ onClick }: { onClick: () => void }) {
+  const { t } = useI18n()
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="h-8 rounded-full border border-slate-300 bg-transparent px-3 text-slate-700 hover:bg-slate-50"
+      onClick={onClick}
+    >
+      {t('common.reset')}
+    </Button>
   )
 }
 

@@ -7,7 +7,7 @@ import type { LegacyColumnDef } from '@tanstack/react-table/legacy'
 import { FilterChips, LockedNote, PageHeader, ReasonDialog } from '../../components/blocks.tsx'
 import { DataTable } from '../../components/data-table.tsx'
 import { StatusBadge } from '../../components/status-badge.tsx'
-import { byId, DEMO_TODAY, guestSummary, pick } from '../../domain/derive.ts'
+import { byId, DEMO_TODAY, pick } from '../../domain/derive.ts'
 import type { Quotation, RequestRecord, RequestStatus } from '../../domain/types.ts'
 import { formatDate } from '../../lib/format.ts'
 import { useI18n } from '../../i18n/language.tsx'
@@ -17,6 +17,7 @@ type RequestRow = {
   id: string
   status: RequestStatus
   guest: string
+  guestCount: number
   city: string
   start: string
   route: string
@@ -36,10 +37,12 @@ export function RequestsPage() {
       .filter((request) => status === 'all' || request.status === status)
       .map((request) => {
         const city = byId(state.cities, request.cityId)
+        const guestNames = request.guests.map((guest) => pick(locale, guest.name)).filter(Boolean)
         return {
           id: request.id,
           status: request.status,
-          guest: guestSummary(locale, request),
+          guest: guestNames[0] || pick(locale, request.guestName),
+          guestCount: guestNames.length || (request.guestName.en || request.guestName.ar ? 1 : 0),
           city: city ? pick(locale, city.name) : '',
           start: formatDate(request.startDate, locale),
           route: request.rides[0]
@@ -58,7 +61,11 @@ export function RequestsPage() {
         header: t('common.status'),
         cell: ({ row }) => <StatusBadge status={row.original.status} />,
       },
-      { accessorKey: 'guest', header: t('common.guest') },
+      {
+        accessorKey: 'guest',
+        header: t('common.guest'),
+        cell: ({ row }) => <GuestCount name={row.original.guest} count={row.original.guestCount} label={t('common.guests')} />,
+      },
       { accessorKey: 'city', header: t('common.city') },
       { accessorKey: 'start', header: t('common.startDate') },
       { accessorKey: 'route', header: t('common.route') },
@@ -112,6 +119,7 @@ export function RequestsPage() {
       <FilterChips
         value={status}
         onChange={setStatus}
+        onReset={() => setStatus('all')}
         options={[
           { value: 'all', label: `${t('common.all')} : ${state.requests.length}` },
           {
@@ -161,12 +169,24 @@ function RequestEditor({
   const [reasonOpen, setReasonOpen] = useState(false)
   const city = byId(state.cities, request.cityId)
   const vehicleType = byId(state.vehicleTypes, request.vehicleTypeId)
-  const guest =
-    request.guests.map((item) => pick(locale, item.name)).filter(Boolean).join(', ') ||
-    pick(locale, request.guestName)
+  const guests = request.guests.map((item) => pick(locale, item.name)).filter(Boolean)
+  const guestLabel = guests.length > 1 ? t('common.guests') : t('common.guest')
   const details = [
     { label: t('common.city'), value: city ? pick(locale, city.name) : t('common.none') },
-    { label: t('common.guest'), value: guest || t('common.none') },
+    {
+      label: guestLabel,
+      count: guests.length > 1 ? guests.length : undefined,
+      value:
+        guests.length > 1 ? (
+          <span className="flex flex-col gap-1.5">
+            {guests.map((name) => (
+              <span key={name}>{name}</span>
+            ))}
+          </span>
+        ) : (
+          guests[0] || pick(locale, request.guestName) || t('common.none')
+        ),
+    },
     { label: t('common.type'), value: vehicleType ? pick(locale, vehicleType.name) : t('common.none') },
     { label: t('common.startDate'), value: formatDate(request.startDate, locale) },
     { label: t('common.pickup'), value: pick(locale, request.pickup) },
@@ -189,7 +209,10 @@ function RequestEditor({
       <dl className="divide-y overflow-hidden rounded-xl border">
         {details.map((field) => (
           <div key={field.label} className="grid gap-1 px-4 py-3">
-            <dt className="text-xs text-slate-500">{field.label}</dt>
+            <dt className="flex items-center gap-2 text-xs text-slate-500">
+              {field.label}
+              {field.count ? <CountMark count={field.count} label={field.label} /> : null}
+            </dt>
             <dd className="font-medium text-ink" dir={field.ltr ? 'ltr' : undefined}>
               {field.value}
             </dd>
@@ -253,6 +276,26 @@ function RequestEditor({
         }}
       />
     </div>
+  )
+}
+
+function CountMark({ count, label }: { count: number; label: string }) {
+  return (
+    <span
+      className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-semibold text-white"
+      aria-label={`${count} ${label}`}
+    >
+      {count}
+    </span>
+  )
+}
+
+function GuestCount({ name, count, label }: { name: string; count: number; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-2.5 pe-3">
+      <span>{name}</span>
+      {count > 1 ? <CountMark count={count} label={label} /> : null}
+    </span>
   )
 }
 

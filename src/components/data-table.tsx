@@ -17,6 +17,10 @@ type DataTableProps<T extends RowData> = {
   empty: string
 }
 
+function isCentered(meta: unknown) {
+  return Boolean(meta && typeof meta === 'object' && 'align' in meta && meta.align === 'center')
+}
+
 export function DataTable<T extends RowData & { id: string }>({
   data,
   columns,
@@ -42,14 +46,20 @@ export function DataTable<T extends RowData & { id: string }>({
             <TableRow key={group.id} className="hover:bg-transparent">
               {group.headers.map((header) => {
                 const sorted = header.column.getIsSorted()
+                const centered = isCentered(header.column.columnDef.meta)
                 return (
-                  <TableHead key={header.id}>
+                  <TableHead key={header.id} className={centered ? 'text-center' : undefined}>
                     {header.isPlaceholder ? null : (
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 text-start"
+                        className={
+                          centered
+                            ? 'inline-flex w-full items-center justify-center gap-1'
+                            : 'inline-flex items-center gap-1 text-start'
+                        }
                         onClick={header.column.getToggleSortingHandler()}
                       >
+                        {centered ? <span className="size-3.5 shrink-0" aria-hidden /> : null}
                         {flexRender(header.column.columnDef.header, header.getContext())}
                         {sorted === 'asc' ? (
                           <ArrowUp className="size-3.5" />
@@ -81,7 +91,10 @@ export function DataTable<T extends RowData & { id: string }>({
                 onClick={() => onRowClick?.(row.original)}
               >
                 {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>
+                  <TableCell
+                    key={cell.id}
+                    className={isCentered(cell.column.columnDef.meta) ? 'text-center' : undefined}
+                  >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
                 ))}

@@ -11,7 +11,6 @@ export type ScreenId =
   | 'overview'
   | 'requests'
   | 'quotations'
-  | 'bookings'
   | 'trips'
   | 'cities'
   | 'vehicleTypes'
@@ -130,6 +129,7 @@ export type Quotation = {
   validUntil: string | null
   notes: Localized
   assignments: Assignment[]
+  rideAssignments: RideAssignment[]
   status: QuotationStatus
   rejectionReason: Localized | null
 }
@@ -182,4 +182,7 @@ export type RequestPatch = Pick<
   'vehicleTypeId' | 'cityId' | 'startDate' | 'pickup' | 'dropoff' | 'guestName' | 'guestPhone'
 >
 
-export type QuotationPatch = Pick<Quotation, 'price' | 'validUntil' | 'currency' | 'notes' | 'assignments'>
+export type QuotationPatch = Pick<
+  Quotation,
+  'price' | 'validUntil' | 'currency' | 'notes' | 'assignments' | 'rideAssignments'
+>

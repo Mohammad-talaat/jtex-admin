@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import {
   Bell,
-  Briefcase,
   FileText,
   Inbox,
   LayoutDashboard,
@@ -25,7 +24,6 @@ const mainItems: Array<{ screen: ScreenId; icon: typeof Inbox }> = [
   { screen: 'overview', icon: LayoutDashboard },
   { screen: 'requests', icon: Inbox },
   { screen: 'quotations', icon: FileText },
-  { screen: 'bookings', icon: Briefcase },
   { screen: 'trips', icon: Route },
 ]
 

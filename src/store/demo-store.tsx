@@ -128,6 +128,7 @@ function reducer(state: DemoState, action: DemoAction): DemoState {
         validUntil: null,
         notes: { en: '', ar: '' },
         assignments: [],
+        rideAssignments: [],
         status: 'draft' as const,
         rejectionReason: null,
       }
@@ -176,6 +177,7 @@ function reducer(state: DemoState, action: DemoAction): DemoState {
         validUntil: action.patch.validUntil,
         notes: action.patch.notes,
         assignments: action.patch.assignments,
+        rideAssignments: action.patch.rideAssignments,
         status: action.send ? 'sent' : 'draft',
         rejectionReason: null,
       }
@@ -202,23 +204,30 @@ function reducer(state: DemoState, action: DemoAction): DemoState {
         state.projects.map((project) => project.id),
         'BKG-',
       )
+      const named = quotation.rideAssignments.filter((row) => row.vehicleId && row.driverId)
       const cars = quotation.assignments.filter((item) => item.vehicleId && item.driverId)
       let tripCount = 0
-      const assignments = request.rides.flatMap((ride) => {
-        const needed = Math.min(Math.max(ride.vehiclesNeeded, 1), cars.length)
-        return cars.slice(0, needed).map((assignment) => {
-          tripCount += 1
-          return {
-            id: `${projectId}-${tripCount}`,
-            rideId: ride.id,
-            vehicleId: assignment.vehicleId,
-            driverId: assignment.driverId,
-            escortId: assignment.escortId,
-            guestIds: ride.guestIds,
-            bags: false,
-          }
-        })
-      })
+      const assignments =
+        named.length > 0
+          ? named.map((row) => {
+              tripCount += 1
+              return { ...row, id: `${projectId}-${tripCount}` }
+            })
+          : request.rides.flatMap((ride) => {
+              const needed = Math.min(Math.max(ride.vehiclesNeeded, 1), cars.length)
+              return cars.slice(0, needed).map((assignment) => {
+                tripCount += 1
+                return {
+                  id: `${projectId}-${tripCount}`,
+                  rideId: ride.id,
+                  vehicleId: assignment.vehicleId,
+                  driverId: assignment.driverId,
+                  escortId: assignment.escortId,
+                  guestIds: ride.guestIds,
+                  bags: false,
+                }
+              })
+            })
       const tripIds = assignments.map((assignment) => assignment.id)
       const newTrips = assignments.map((assignment) => ({
         id: assignment.id,
@@ -380,6 +389,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
           requestId,
           status: 'draft' as const,
           rejectionReason: null,
+          rideAssignments: patch.rideAssignments ?? [],
           ...patch,
         }
         if (send && !quotationReady(next, request)) return null

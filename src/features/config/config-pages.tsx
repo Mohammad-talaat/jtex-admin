@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Plus } from 'lucide-react'
 import { notify } from '../../lib/notify.tsx'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -442,6 +443,7 @@ function ResourceFrame({
       <PageHeader title={title} subtitle={t('config.subtitle')}>
         {canCreate ? (
           <Button type="button" onClick={onCreate}>
+            <Plus />
             {t('common.create')}
           </Button>
         ) : null}

@@ -1,10 +1,12 @@
 import type {
+  Assignment,
   DemoState,
   Localized,
   Project,
   ProjectStatus,
   Quotation,
   RequestRecord,
+  RideAssignment,
   Trip,
   TripEvent,
 } from './types.ts'
@@ -94,6 +96,34 @@ export function quotationReady(quotation: Quotation, request: RequestRecord | un
   return true
 }
 
+export function rideAssignmentRows(request: RequestRecord, saved: RideAssignment[]) {
+  return request.rides.flatMap((ride) => {
+    const existing = saved.filter((row) => row.rideId === ride.id)
+    const missing = Math.max(0, Math.max(ride.vehiclesNeeded, 1) - existing.length)
+    const blanks: RideAssignment[] = Array.from({ length: missing }, (_, index) => ({
+      id: `slot-${ride.id}-${existing.length + index}`,
+      rideId: ride.id,
+      vehicleId: '',
+      driverId: '',
+      escortId: '',
+      guestIds: [],
+      bags: false,
+    }))
+    return [...existing, ...blanks]
+  })
+}
+
+export function carsFromRides(rows: RideAssignment[]): Assignment[] {
+  return rows
+    .filter((row) => row.vehicleId && row.driverId)
+    .map((row) => ({
+      id: row.id,
+      vehicleId: row.vehicleId,
+      driverId: row.driverId,
+      escortId: row.escortId,
+    }))
+}
+
 export function guestSummary(locale: 'en' | 'ar', request: RequestRecord) {
   const names = request.guests.map((guest) => pick(locale, guest.name))
   if (names.length === 0) return pick(locale, request.guestName)
@@ -140,7 +170,8 @@ export function isVehicleTypeUsed(state: DemoState, id: string) {
 export function isVehicleUsed(state: DemoState, id: string) {
   return (
     state.quotations.some((quotation) =>
-      quotation.assignments.some((assignment) => assignment.vehicleId === id),
+      quotation.assignments.some((assignment) => assignment.vehicleId === id) ||
+      quotation.rideAssignments.some((assignment) => assignment.vehicleId === id),
     ) ||
     state.projects.some((project) =>
       project.assignments.some((assignment) => assignment.vehicleId === id),
@@ -152,7 +183,8 @@ export function isVehicleUsed(state: DemoState, id: string) {
 export function isDriverUsed(state: DemoState, id: string) {
   return (
     state.quotations.some((quotation) =>
-      quotation.assignments.some((assignment) => assignment.driverId === id),
+      quotation.assignments.some((assignment) => assignment.driverId === id) ||
+      quotation.rideAssignments.some((assignment) => assignment.driverId === id),
     ) ||
     state.projects.some((project) =>
       project.assignments.some((assignment) => assignment.driverId === id),
